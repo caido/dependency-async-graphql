@@ -163,6 +163,7 @@ pub struct GraphQLWebSocket<Sink, Stream, E, OnInit, OnPing> {
     on_init: OnInit,
     on_ping: OnPing,
     keepalive_timeout: Option<Duration>,
+    subscriptions_only: bool,
 }
 
 impl<S, E>
@@ -206,6 +207,7 @@ where
             on_init: default_on_connection_init,
             on_ping: default_on_ping,
             keepalive_timeout: None,
+            subscriptions_only: false,
         }
     }
 }
@@ -252,6 +254,7 @@ where
             on_ping: self.on_ping,
             protocol: self.protocol,
             keepalive_timeout: self.keepalive_timeout,
+            subscriptions_only: self.subscriptions_only,
         }
     }
 
@@ -278,6 +281,18 @@ where
             on_ping: callback,
             protocol: self.protocol,
             keepalive_timeout: self.keepalive_timeout,
+            subscriptions_only: self.subscriptions_only,
+        }
+    }
+
+    /// Sets whether to accept only subscription operations.
+    ///
+    /// Defaults to `false`. When `true`, queries and mutations are rejected.
+    #[must_use]
+    pub fn subscriptions_only(self, subscriptions_only: bool) -> Self {
+        Self {
+            subscriptions_only,
+            ..self
         }
     }
 
@@ -309,6 +324,7 @@ where
             .on_connection_init(self.on_init)
             .on_ping(self.on_ping)
             .keepalive_timeout(self.keepalive_timeout)
+            .subscriptions_only(self.subscriptions_only)
             .map(|msg| match msg {
                 WsMessage::Text(text) => ws::Message::text(text),
                 WsMessage::Close(code, status) => ws::Message::close_with(code, status),

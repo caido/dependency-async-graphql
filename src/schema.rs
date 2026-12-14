@@ -841,6 +841,7 @@ pub(crate) async fn prepare_request(
     complexity: Option<usize>,
     depth: Option<usize>,
 ) -> Result<(QueryEnv, CacheControl), Vec<ServerError>> {
+    let subscriptions_only = request.subscriptions_only;
     let mut request = extensions.prepare_request(request).await?;
     let query_data = Arc::new(std::mem::take(&mut request.data));
     extensions.attach_query_data(query_data.clone());
@@ -909,6 +910,13 @@ pub(crate) async fn prepare_request(
     };
 
     let (operation_name, mut operation) = operation.map_err(|err| vec![err])?;
+
+    if subscriptions_only && operation.node.ty != OperationType::Subscription {
+        return Err(vec![ServerError::new(
+            "Only subscriptions are supported on this transport.",
+            Some(operation.pos),
+        )]);
+    }
 
     // remove skipped fields
     for fragment in document.fragments.values_mut() {

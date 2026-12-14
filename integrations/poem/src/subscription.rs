@@ -74,12 +74,27 @@ impl<'a> FromRequest<'a> for GraphQLProtocol {
 /// ```
 pub struct GraphQLSubscription<E> {
     executor: E,
+    subscriptions_only: bool,
 }
 
 impl<E> GraphQLSubscription<E> {
     /// Create a GraphQL subscription endpoint.
     pub fn new(executor: E) -> Self {
-        Self { executor }
+        Self {
+            executor,
+            subscriptions_only: false,
+        }
+    }
+
+    /// Sets whether to accept only subscription operations.
+    ///
+    /// Defaults to `false`. When `true`, queries and mutations are rejected.
+    #[must_use]
+    pub fn subscriptions_only(self, subscriptions_only: bool) -> Self {
+        Self {
+            subscriptions_only,
+            ..self
+        }
     }
 }
 
@@ -94,10 +109,15 @@ where
         let websocket = WebSocket::from_request(&req, &mut body).await?;
         let protocol = GraphQLProtocol::from_request(&req, &mut body).await?;
         let executor = self.executor.clone();
+        let subscriptions_only = self.subscriptions_only;
 
         let resp = websocket
             .protocols(ALL_WEBSOCKET_PROTOCOLS)
-            .on_upgrade(move |stream| GraphQLWebSocket::new(stream, executor, protocol).serve())
+            .on_upgrade(move |stream| {
+                GraphQLWebSocket::new(stream, executor, protocol)
+                    .subscriptions_only(subscriptions_only)
+                    .serve()
+            })
             .into_response();
         Ok(resp)
     }
@@ -113,6 +133,7 @@ pub struct GraphQLWebSocket<Sink, Stream, E, OnConnInit, OnPing> {
     on_ping: OnPing,
     protocol: GraphQLProtocol,
     keepalive_timeout: Option<Duration>,
+    subscriptions_only: bool,
 }
 
 impl<S, E>
@@ -156,6 +177,7 @@ where
             on_ping: default_on_ping,
             protocol,
             keepalive_timeout: None,
+            subscriptions_only: false,
         }
     }
 }
@@ -202,6 +224,7 @@ where
             on_ping: self.on_ping,
             protocol: self.protocol,
             keepalive_timeout: self.keepalive_timeout,
+            subscriptions_only: self.subscriptions_only,
         }
     }
 
@@ -228,6 +251,18 @@ where
             on_ping: callback,
             protocol: self.protocol,
             keepalive_timeout: self.keepalive_timeout,
+            subscriptions_only: self.subscriptions_only,
+        }
+    }
+
+    /// Sets whether to accept only subscription operations.
+    ///
+    /// Defaults to `false`. When `true`, queries and mutations are rejected.
+    #[must_use]
+    pub fn subscriptions_only(self, subscriptions_only: bool) -> Self {
+        Self {
+            subscriptions_only,
+            ..self
         }
     }
 
@@ -266,6 +301,7 @@ where
                 .on_connection_init(self.on_connection_init)
                 .on_ping(self.on_ping.clone())
                 .keepalive_timeout(self.keepalive_timeout)
+                .subscriptions_only(self.subscriptions_only)
                 .map(|msg| match msg {
                     WsMessage::Text(text) => Message::text(text),
                     WsMessage::Close(code, status) => Message::close_with(code, status),
