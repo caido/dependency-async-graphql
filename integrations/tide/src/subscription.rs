@@ -18,6 +18,7 @@ pub struct GraphQLSubscription<E, OnConnInit, OnPing> {
     on_connection_init: OnConnInit,
     on_ping: OnPing,
     keepalive_timeout: Option<Duration>,
+    subscriptions_only: bool,
 }
 
 impl<E> GraphQLSubscription<E, DefaultOnConnInitType, DefaultOnPingType>
@@ -31,6 +32,7 @@ where
             on_connection_init: default_on_connection_init,
             on_ping: default_on_ping,
             keepalive_timeout: None,
+            subscriptions_only: false,
         }
     }
 }
@@ -64,6 +66,7 @@ where
             on_connection_init: callback,
             on_ping: self.on_ping,
             keepalive_timeout: self.keepalive_timeout,
+            subscriptions_only: self.subscriptions_only,
         }
     }
 
@@ -86,6 +89,18 @@ where
             on_connection_init: self.on_connection_init,
             on_ping: callback,
             keepalive_timeout: self.keepalive_timeout,
+            subscriptions_only: self.subscriptions_only,
+        }
+    }
+
+    /// Sets whether to accept only subscription operations.
+    ///
+    /// Defaults to `false`. When `true`, queries and mutations are rejected.
+    #[must_use]
+    pub fn subscriptions_only(self, subscriptions_only: bool) -> Self {
+        Self {
+            subscriptions_only,
+            ..self
         }
     }
 
@@ -139,7 +154,8 @@ where
                 )
                 .on_connection_init(on_connection_init)
                 .on_ping(on_ping)
-                .keepalive_timeout(self.keepalive_timeout);
+                .keepalive_timeout(self.keepalive_timeout)
+                .subscriptions_only(self.subscriptions_only);
 
                 while let Some(data) = stream.next().await {
                     match data {

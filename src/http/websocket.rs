@@ -121,6 +121,7 @@ pin_project! {
         protocol: Protocols,
         last_msg_at: Instant,
         keepalive_timer: Option<Timer>,
+        subscriptions_only: bool,
         close: bool,
     }
 }
@@ -168,6 +169,7 @@ where
             protocol,
             last_msg_at: Instant::now(),
             keepalive_timer: None,
+            subscriptions_only: false,
             close: false,
         }
     }
@@ -218,6 +220,7 @@ where
         WebSocket {
             on_connection_init: Some(callback),
             on_ping: self.on_ping,
+            subscriptions_only: self.subscriptions_only,
             init_fut: self.init_fut,
             ping_fut: self.ping_fut,
             connection_data: self.connection_data,
@@ -249,6 +252,7 @@ where
         WebSocket {
             on_connection_init: self.on_connection_init,
             on_ping: callback,
+            subscriptions_only: self.subscriptions_only,
             init_fut: self.init_fut,
             ping_fut: self.ping_fut,
             connection_data: self.connection_data,
@@ -261,6 +265,16 @@ where
             keepalive_timer: self.keepalive_timer,
             close: self.close,
         }
+    }
+
+    /// Restrict this WebSocket connection to subscription operations.
+    ///
+    /// When enabled, queries and mutations are rejected without being executed.
+    /// Defaults to `false`.
+    #[must_use]
+    pub fn subscriptions_only(mut self, subscriptions_only: bool) -> Self {
+        self.subscriptions_only = subscriptions_only;
+        self
     }
 
     /// Sets a timeout for receiving an acknowledgement of the keep-alive ping.
@@ -367,9 +381,10 @@ where
                     }
                     ClientMessage::Start {
                         id,
-                        payload: request,
+                        payload: mut request,
                     } => {
                         if let Some(data) = this.data.clone() {
+                            request.subscriptions_only = *this.subscriptions_only;
                             this.streams.insert(
                                 id,
                                 Box::pin(this.executor.execute_stream(request, Some(data))),
@@ -390,14 +405,16 @@ where
                             )));
                         }
                     }
-                    // Note: in the revised `graphql-ws` spec, there is no equivalent to the
-                    // `CONNECTION_TERMINATE` `client -> server` message; rather, disconnection is
-                    // handled by disconnecting the websocket
+                    // Note: in the revised `graphql-ws` spec, there is no
+                    // equivalent to the `CONNECTION_TERMINATE` `client ->
+                    // server` message; rather, disconnection is handled by
+                    // disconnecting the websocket
                     ClientMessage::ConnectionTerminate => {
                         *this.close = true;
                         return Poll::Ready(None);
                     }
-                    // Pong must be sent in response from the receiving party as soon as possible.
+                    // Pong must be sent in response from the receiving party as
+                    // soon as possible.
                     ClientMessage::Ping { payload } => {
                         let on_ping = this.on_ping.clone();
                         let data = this.data.clone();

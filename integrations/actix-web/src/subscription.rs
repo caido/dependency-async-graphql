@@ -34,6 +34,7 @@ pub struct GraphQLSubscription<E, OnInit, OnPing> {
     on_connection_init: OnInit,
     on_ping: OnPing,
     keepalive_timeout: Option<Duration>,
+    subscriptions_only: bool,
 }
 
 impl<E> GraphQLSubscription<E, DefaultOnConnInitType, DefaultOnPingType> {
@@ -45,6 +46,7 @@ impl<E> GraphQLSubscription<E, DefaultOnConnInitType, DefaultOnPingType> {
             on_connection_init: default_on_connection_init,
             on_ping: default_on_ping,
             keepalive_timeout: None,
+            subscriptions_only: false,
         }
     }
 }
@@ -86,6 +88,7 @@ where
             on_connection_init: callback,
             on_ping: self.on_ping,
             keepalive_timeout: self.keepalive_timeout,
+            subscriptions_only: self.subscriptions_only,
         }
     }
 
@@ -109,6 +112,18 @@ where
             on_connection_init: self.on_connection_init,
             on_ping: callback,
             keepalive_timeout: self.keepalive_timeout,
+            subscriptions_only: self.subscriptions_only,
+        }
+    }
+
+    /// Sets whether to accept only subscription operations.
+    ///
+    /// Defaults to `false`. When `true`, queries and mutations are rejected.
+    #[must_use]
+    pub fn subscriptions_only(self, subscriptions_only: bool) -> Self {
+        Self {
+            subscriptions_only,
+            ..self
         }
     }
 
@@ -151,6 +166,7 @@ where
             on_connection_init: Some(self.on_connection_init),
             on_ping: self.on_ping,
             keepalive_timeout: self.keepalive_timeout,
+            subscriptions_only: self.subscriptions_only,
             continuation: Vec::new(),
         };
 
@@ -169,6 +185,7 @@ struct GraphQLSubscriptionActor<E, OnInit, OnPing> {
     on_connection_init: Option<OnInit>,
     on_ping: OnPing,
     keepalive_timeout: Option<Duration>,
+    subscriptions_only: bool,
     continuation: Vec<u8>,
 }
 
@@ -218,6 +235,7 @@ where
             .on_connection_init(self.on_connection_init.take().unwrap())
             .on_ping(self.on_ping.clone())
             .keepalive_timeout(self.keepalive_timeout)
+            .subscriptions_only(self.subscriptions_only)
             .into_actor(self)
             .map(|response, _act, ctx| match response {
                 WsMessage::Text(text) => ctx.text(text),

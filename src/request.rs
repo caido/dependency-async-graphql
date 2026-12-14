@@ -49,6 +49,9 @@ pub struct Request {
     #[serde(skip)]
     pub(crate) parsed_query: Option<ExecutableDocument>,
 
+    #[serde(skip)]
+    pub(crate) subscriptions_only: bool,
+
     /// Sets the introspection mode for this request (defaults to
     /// [IntrospectionMode::Enabled]).
     #[serde(skip)]
@@ -66,6 +69,7 @@ impl Request {
             data: Data::default(),
             extensions: Default::default(),
             parsed_query: None,
+            subscriptions_only: false,
             introspection_mode: IntrospectionMode::Enabled,
         }
     }
@@ -119,8 +123,8 @@ impl Request {
             }
         }
 
-        // forbid_unsafe effectively bans optimize away else branch here so use unwrap
-        // but this unwrap never panics
+        // forbid_unsafe effectively bans optimize away else branch here so use
+        // unwrap but this unwrap never panics
         Ok(self.parsed_query.as_ref().unwrap())
     }
 
